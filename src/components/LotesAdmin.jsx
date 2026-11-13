@@ -1,11 +1,12 @@
-
 import React, { useState, useEffect } from 'react';
-import { getLotes, addLote, updateLote, deleteLote } from '../data/lotesData';
+import { getLotes, addLote, updateLote, deleteLote } from '../services/lotesService';
 
 export default function LotesAdmin() {
   const [lotes, setLotes] = useState([]);
   const [filter, setFilter] = useState('ALL');
   const [editingId, setEditingId] = useState(null);
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
 
   const [formData, setFormData] = useState({
     code: '',
@@ -13,45 +14,70 @@ export default function LotesAdmin() {
     humedad: '',
     gramaje: '',
     resistencia: 'Media',
-    obs: ''
+    obs: '',
   });
 
   useEffect(() => {
-    setLotes(getLotes());
+    cargarLotes();
   }, []);
+
+  const cargarLotes = async () => {
+    setCargando(true);
+    try {
+      const data = await getLotes();
+      setLotes(data);
+    } catch (error) {
+      console.error(error);
+      alert('No se pudieron cargar los lotes desde el servidor.');
+    } finally {
+      setCargando(false);
+    }
+  };
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.code || !formData.humedad || !formData.gramaje) {
       alert('Por favor complete los campos obligatorios');
       return;
     }
 
-    if (editingId) {
-      
-      const updated = updateLote(editingId, {
-        ...formData,
-        humedad: parseFloat(formData.humedad),
-        gramaje: parseFloat(formData.gramaje)
-      });
-      setLotes(updated);
-      setEditingId(null);
-    } else {
-      
-      const updated = addLote({
-        ...formData,
-        humedad: parseFloat(formData.humedad),
-        gramaje: parseFloat(formData.gramaje)
-      });
-      setLotes(updated);
-    }
+    const payload = {
+      ...formData,
+      code: formData.code.trim().toUpperCase(),
+      humedad: parseFloat(formData.humedad),
+      gramaje: parseFloat(formData.gramaje),
+    };
 
-    
-    setFormData({ code: '', status: 'Aprobado', humedad: '', gramaje: '', resistencia: 'Media', obs: '' });
+    setGuardando(true);
+    try {
+      if (editingId) {
+        const loteActualizado = await updateLote(editingId, payload);
+        setLotes((prev) =>
+          prev.map((l) => (l.id === editingId ? loteActualizado : l))
+        );
+        setEditingId(null);
+      } else {
+        const nuevoLote = await addLote(payload);
+        setLotes((prev) => [...prev, nuevoLote]);
+      }
+
+      setFormData({
+        code: '',
+        status: 'Aprobado',
+        humedad: '',
+        gramaje: '',
+        resistencia: 'Media',
+        obs: '',
+      });
+    } catch (error) {
+      alert(error.message || 'Error al guardar los datos en Spring Boot.');
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const handleEdit = (lote) => {
@@ -62,24 +88,36 @@ export default function LotesAdmin() {
       humedad: lote.humedad,
       gramaje: lote.gramaje,
       resistencia: lote.resistencia,
-      obs: lote.obs
+      obs: lote.obs || '',
     });
   };
 
-  const handleDelete = (id) => {
-    if (window.confirm('¿Está seguro de eliminar este registro de inspección?')) {
-      const updated = deleteLote(id);
-      setLotes(updated);
+  const handleDelete = async (id) => {
+    if (!window.confirm('¿Está seguro de eliminar este registro de inspección?')) {
+      return;
+    }
+
+    try {
+      await deleteLote(id);
+      setLotes((prev) => prev.filter((l) => l.id !== id));
+    } catch (error) {
+      alert(error.message || 'Error al eliminar el lote en el servidor.');
     }
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setFormData({ code: '', status: 'Aprobado', humedad: '', gramaje: '', resistencia: 'Media', obs: '' });
+    setFormData({
+      code: '',
+      status: 'Aprobado',
+      humedad: '',
+      gramaje: '',
+      resistencia: 'Media',
+      obs: '',
+    });
   };
 
-
-  const filteredLotes = lotes.filter(l => {
+  const filteredLotes = lotes.filter((l) => {
     if (filter === 'CRITICAL') return l.status === 'Rechazado';
     if (filter === 'APPROVED') return l.status === 'Aprobado';
     return true;
@@ -87,11 +125,16 @@ export default function LotesAdmin() {
 
   const getBadgeClass = (status) => {
     switch (status) {
-      case 'Aprobado': return 'bg-success';
-      case 'Rechazado': return 'bg-danger';
-      case 'Pendiente': return 'bg-warning text-dark';
-      case 'Observado': return 'bg-info text-dark';
-      default: return 'bg-secondary';
+      case 'Aprobado':
+        return 'bg-success';
+      case 'Rechazado':
+        return 'bg-danger';
+      case 'Pendiente':
+        return 'bg-warning text-dark';
+      case 'Observado':
+        return 'bg-info text-dark';
+      default:
+        return 'bg-secondary';
     }
   };
 
@@ -113,7 +156,9 @@ export default function LotesAdmin() {
           <div className="card text-white bg-success mb-3">
             <div className="card-body">
               <h5 className="card-title">Aprobados</h5>
-              <p className="card-text fs-3">{lotes.filter(l => l.status === 'Aprobado').length}</p>
+              <p className="card-text fs-3">
+                {lotes.filter((l) => l.status === 'Aprobado').length}
+              </p>
             </div>
           </div>
         </div>
@@ -121,7 +166,9 @@ export default function LotesAdmin() {
           <div className="card text-white bg-danger mb-3">
             <div className="card-body">
               <h5 className="card-title">Lotes Críticos (Rechazados)</h5>
-              <p className="card-text fs-3">{lotes.filter(l => l.status === 'Rechazado').length}</p>
+              <p className="card-text fs-3">
+                {lotes.filter((l) => l.status === 'Rechazado').length}
+              </p>
             </div>
           </div>
         </div>
@@ -148,7 +195,12 @@ export default function LotesAdmin() {
             </div>
             <div className="col-md-3">
               <label className="form-label">Estado Calidad</label>
-              <select className="form-select" name="status" value={formData.status} onChange={handleChange}>
+              <select
+                className="form-select"
+                name="status"
+                value={formData.status}
+                onChange={handleChange}
+              >
                 <option value="Aprobado">Aprobado</option>
                 <option value="Rechazado">Rechazado</option>
                 <option value="Pendiente">Pendiente</option>
@@ -180,7 +232,12 @@ export default function LotesAdmin() {
             </div>
             <div className="col-md-2">
               <label className="form-label">Resistencia</label>
-              <select className="form-select" name="resistencia" value={formData.resistencia} onChange={handleChange}>
+              <select
+                className="form-select"
+                name="resistencia"
+                value={formData.resistencia}
+                onChange={handleChange}
+              >
                 <option value="Alta">Alta</option>
                 <option value="Media">Media</option>
                 <option value="Baja">Baja</option>
@@ -198,11 +255,20 @@ export default function LotesAdmin() {
               />
             </div>
             <div className="col-md-2 d-flex align-items-end gap-2">
-              <button type="submit" className={`btn ${editingId ? 'btn-warning' : 'btn-primary'} w-100`}>
-                {editingId ? 'Actualizar' : 'Guardar'}
+              <button
+                type="submit"
+                className={`btn ${editingId ? 'btn-warning' : 'btn-primary'} w-100`}
+                disabled={guardando}
+              >
+                {guardando ? 'Guardando...' : editingId ? 'Actualizar' : 'Guardar'}
               </button>
               {editingId && (
-                <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleCancelEdit}
+                  disabled={guardando}
+                >
                   Cancelar
                 </button>
               )}
@@ -225,13 +291,13 @@ export default function LotesAdmin() {
             className={`btn ${filter === 'CRITICAL' ? 'btn-danger' : 'btn-outline-danger'}`}
             onClick={() => setFilter('CRITICAL')}
           >
-            Ver Lotes Críticos ({lotes.filter(l => l.status === 'Rechazado').length})
+            Ver Lotes Críticos ({lotes.filter((l) => l.status === 'Rechazado').length})
           </button>
           <button
             className={`btn ${filter === 'APPROVED' ? 'btn-success' : 'btn-outline-success'}`}
             onClick={() => setFilter('APPROVED')}
           >
-            Aprobados ({lotes.filter(l => l.status === 'Aprobado').length})
+            Aprobados ({lotes.filter((l) => l.status === 'Aprobado').length})
           </button>
         </div>
       </div>
@@ -251,7 +317,13 @@ export default function LotesAdmin() {
             </tr>
           </thead>
           <tbody>
-            {filteredLotes.length === 0 ? (
+            {cargando ? (
+              <tr>
+                <td colSpan="7" className="text-center py-3 text-muted">
+                  Cargando registros desde el servidor...
+                </td>
+              </tr>
+            ) : filteredLotes.length === 0 ? (
               <tr>
                 <td colSpan="7" className="text-center py-3 text-muted">
                   No hay registros disponibles en esta categoría.
@@ -267,7 +339,9 @@ export default function LotesAdmin() {
                   <td>{lote.humedad}%</td>
                   <td>{lote.gramaje} g/m²</td>
                   <td>{lote.resistencia}</td>
-                  <td className="text-truncate" style={{ maxWidth: '200px' }}>{lote.obs}</td>
+                  <td className="text-truncate" style={{ maxWidth: '200px' }}>
+                    {lote.obs}
+                  </td>
                   <td className="text-center">
                     <button
                       className="btn btn-sm btn-outline-warning me-2"

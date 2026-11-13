@@ -1,21 +1,26 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import './Tecnico.css';
-
-const especificacionesProductos = {
-  PR001: [
-    { id: 'gramaje', nombre: 'Gramaje', min: 150, max: 200, unidad: 'g/m²' },
-    { id: 'resistencia', nombre: 'Resistencia al Rasgado', min: 20, max: 50, unidad: 'N' },
-  ],
-  PR003: [
-    { id: 'gramaje', nombre: 'Gramaje', min: 120, max: 160, unidad: 'g/m²' },
-    { id: 'encogimiento', nombre: 'Encogimiento', min: 0, max: 5, unidad: '%' },
-  ],
-};
+import { obtenerProductos, registrarInspeccion } from '../../services/inspeccionesService';
 
 export default function Tecnico() {
+  const [productos, setProductos] = useState([]);
+  const [cargandoProductos, setCargandoProductos] = useState(true);
+  const [codigoLote, setCodigoLote] = useState('');
+  const [linea, setLinea] = useState('Línea 1');
   const [producto, setProducto] = useState('');
   const [mediciones, setMediciones] = useState({});
+  const [enviando, setEnviando] = useState(false);
   const [estado, setEstado] = useState({ texto: '', colorFondo: '#fafafa', colorTexto: '#333' });
+
+  useEffect(() => {
+    obtenerProductos()
+      .then((data) => setProductos(data))
+      .catch((err) => console.error('Error al cargar productos:', err))
+      .finally(() => setCargandoProductos(false));
+  }, []);
+
+  const productoSeleccionado = productos.find((p) => p.codigo === producto);
+  const parametrosActuales = productoSeleccionado ? productoSeleccionado.parametros : [];
 
   const handleProductoChange = (e) => {
     const codProducto = e.target.value;
@@ -47,7 +52,7 @@ export default function Tecnico() {
     return { borderColor: '#2ecc71', mensaje: '' };
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!producto) {
@@ -55,15 +60,14 @@ export default function Tecnico() {
       return;
     }
 
-    const parametros = especificacionesProductos[producto] || [];
     let formValido = true;
     let esAprobado = true;
 
-    parametros.forEach((param) => {
+    parametrosActuales.forEach((param) => {
       const valorStr = mediciones[param.id];
       const valorNum = parseFloat(valorStr);
 
-      if (!valorStr || valorStr.trim() === '' || isNaN(valorNum)) {
+      if (!valorStr || valorStr.toString().trim() === '' || isNaN(valorNum)) {
         formValido = false;
       } else if (valorNum < param.min || valorNum > param.max) {
         esAprobado = false;
@@ -75,24 +79,41 @@ export default function Tecnico() {
       return;
     }
 
-    if (esAprobado) {
-      setEstado({
-        texto: 'Aprobado',
-        colorFondo: '#d4edda',
-        colorTexto: '#155724',
-      });
-      alert('Inspección finalizada con éxito: El producto cumple con todos los parámetros de calidad.');
-    } else {
-      setEstado({
-        texto: 'Rechazado',
-        colorFondo: '#f8d7da',
-        colorTexto: '#721c24',
-      });
-      alert('Inspección finalizada: El producto no cumple con los rangos permitidos de calidad.');
+    const estadoFinal = esAprobado ? 'Aprobado' : 'Rechazado';
+    const payload = {
+      codigoLote: codigoLote.trim().toUpperCase(),
+      linea,
+      productoCodigo: producto,
+      estado: estadoFinal,
+      mediciones,
+    };
+
+    setEnviando(true);
+    try {
+      const respuesta = await registrarInspeccion(payload);
+      const loteGuardado = respuesta.codigoLote || payload.codigoLote;
+
+      if (esAprobado) {
+        setEstado({
+          texto: 'Aprobado',
+          colorFondo: '#d4edda',
+          colorTexto: '#155724',
+        });
+        alert(`Inspección guardada (${loteGuardado}): El producto cumple con todos los parámetros de calidad.`);
+      } else {
+        setEstado({
+          texto: 'Rechazado',
+          colorFondo: '#f8d7da',
+          colorTexto: '#721c24',
+        });
+        alert(`Inspección guardada (${loteGuardado}): El producto no cumple con los rangos permitidos de calidad.`);
+      }
+    } catch (error) {
+      alert('Error al guardar la inspección en el servidor de Spring Boot.');
+    } finally {
+      setEnviando(false);
     }
   };
-
-  const parametrosActuales = especificacionesProductos[producto] || [];
 
   return (
     <main className="main-container">
@@ -102,11 +123,43 @@ export default function Tecnico() {
 
         <form onSubmit={handleSubmit}>
           <div className="formulario_div">
+            <label htmlFor="codigoLote">Código de Lote:</label>
+            <input
+              type="text"
+              id="codigoLote"
+              value={codigoLote}
+              onChange={(e) => setCodigoLote(e.target.value)}
+              placeholder="Ej: LOT-2026-006"
+              required
+            />
+          </div>
+
+          <div className="formulario_div">
+            <label htmlFor="linea">Línea de producción:</label>
+            <select id="linea" value={linea} onChange={(e) => setLinea(e.target.value)}>
+              <option value="Línea 1">Línea 1</option>
+              <option value="Línea 2">Línea 2</option>
+              <option value="Línea 3">Línea 3</option>
+              <option value="Línea 4">Línea 4</option>
+            </select>
+          </div>
+
+          <div className="formulario_div">
             <label htmlFor="producto">Producto:</label>
-            <select id="producto" value={producto} onChange={handleProductoChange}>
-              <option value="">-- Seleccione un producto --</option>
-              <option value="PR001">PR001 - Tela Algodón Premium</option>
-              <option value="PR003">PR003 - Mezclilla Denim</option>
+            <select
+              id="producto"
+              value={producto}
+              onChange={handleProductoChange}
+              disabled={cargandoProductos}
+            >
+              <option value="">
+                {cargandoProductos ? 'Cargando productos...' : '-- Seleccione un producto --'}
+              </option>
+              {productos.map((prod) => (
+                <option key={prod.codigo} value={prod.codigo}>
+                  {prod.codigo} - {prod.nombre}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -157,8 +210,8 @@ export default function Tecnico() {
             )}
           </div>
 
-          <button type="submit" className="btn_inspeccion">
-            Iniciar Inspección
+          <button type="submit" className="btn_inspeccion" disabled={enviando}>
+            {enviando ? 'Guardando inspección...' : 'Iniciar Inspección'}
           </button>
         </form>
       </div>

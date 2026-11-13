@@ -1,56 +1,46 @@
 import React, { useState } from 'react';
 import styles from './Supervisor.module.css';
-
-
-const BASE_DATOS_LOTES = {
-  'LOT-2026-001': {
-    codigo: 'LOT-2026-001',
-    estado: 'Rechazado',
-    resultado: 'Exceso de humedad y gramaje fuera de norma (142 g/m²).'
-  },
-  'LOT-2026-002': {
-    codigo: 'LOT-2026-002',
-    estado: 'Aprobado',
-    resultado: 'Dentro de los parámetros establecidos.'
-  },
-  'LOT-2026-003': {
-    codigo: 'LOT-2026-003',
-    estado: 'Pendiente',
-    resultado: 'En espera de prueba de resistencia y solidez de color en laboratorio.'
-  },
-  'LOT-2026-004': {
-    codigo: 'LOT-2026-004',
-    estado: 'Aprobado con Observación',
-    resultado: 'Tolerancia al límite (+2.8cm), liberado para corte y confección.'
-  },
-  'LOT-2026-005': {
-    codigo: 'LOT-2026-005',
-    estado: 'Rechazado',
-    resultado: 'Defecto en tejido Jacquard (3 fallas por cada 100 metros).'
-  }
-};
+import { buscarLotePorCodigo } from '../../services/lotesService';
 
 const Supervisor = () => {
-  const [codigo, setCodigo] = useState('LOT-2026-002');
+  const [codigo, setCodigo] = useState('');
   const [linea, setLinea] = useState('Línea 3');
-  const [resultado, setResultado] = useState(BASE_DATOS_LOTES['LOT-2026-002']);
+  const [resultado, setResultado] = useState(null);
+  const [cargando, setCargando] = useState(false);
 
-  const handleBuscar = (e) => {
+  const handleBuscar = async (e) => {
     e.preventDefault();
     const codigoLote = codigo.trim().toUpperCase();
+    if (!codigoLote) return;
 
-    if (BASE_DATOS_LOTES[codigoLote]) {
+    setCargando(true);
+    try {
+      const data = await buscarLotePorCodigo(codigoLote, linea);
+
+      if (data) {
+        setResultado({
+          codigo: data.codigo,
+          linea: data.linea || linea,
+          estado: data.estado,
+          resultado: data.resultado,
+        });
+      } else {
+        setResultado({
+          codigo: codigoLote,
+          linea: linea,
+          estado: 'No Encontrado',
+          resultado: 'El código ingresado no registra mediciones de calidad en la base de datos.',
+        });
+      }
+    } catch (error) {
       setResultado({
-        ...BASE_DATOS_LOTES[codigoLote],
-        linea: linea
-      });
-    } else {
-      setResultado({
-        codigo: codigoLote || 'N/A',
+        codigo: codigoLote,
         linea: linea,
-        estado: 'No Encontrado',
-        resultado: 'El código ingresado no registra mediciones de calidad en la base de datos.'
+        estado: 'Error de Conexión',
+        resultado: 'No se pudo establecer comunicación con el servidor.',
       });
+    } finally {
+      setCargando(false);
     }
   };
 
@@ -64,12 +54,12 @@ const Supervisor = () => {
         <form onSubmit={handleBuscar}>
           <div className={styles.formGroup}>
             <label>Código del lote:</label>
-            <input 
-              type="text" 
-              value={codigo} 
-              onChange={(e) => setCodigo(e.target.value)} 
+            <input
+              type="text"
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value)}
               placeholder="Ej: LOT-2026-001"
-              required 
+              required
             />
           </div>
 
@@ -83,8 +73,8 @@ const Supervisor = () => {
             </select>
           </div>
 
-          <button type="submit" className={styles.btnBuscar}>
-            Buscar lote
+          <button type="submit" className={styles.btnBuscar} disabled={cargando}>
+            {cargando ? 'Buscando...' : 'Buscar lote'}
           </button>
         </form>
       </div>
