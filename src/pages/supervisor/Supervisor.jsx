@@ -45,16 +45,17 @@ const Supervisor = () => {
   };
 
   return (
-    <div className={styles.container}>
+    <main className={styles.container}>
       <h2>Supervisor de Línea</h2>
       <p>Consulta de resultados de calidad de lotes</p>
 
-      <div className={styles.cardForm}>
+      <section className={styles.cardForm}>
         <h3>Buscar lote</h3>
         <form onSubmit={handleBuscar}>
           <div className={styles.formGroup}>
-            <label>Código del lote:</label>
+            <label htmlFor="codigoLote">Código del lote:</label>
             <input
+              id="codigoLote"
               type="text"
               value={codigo}
               onChange={(e) => setCodigo(e.target.value)}
@@ -64,8 +65,8 @@ const Supervisor = () => {
           </div>
 
           <div className={styles.formGroup}>
-            <label>Línea de producción:</label>
-            <select value={linea} onChange={(e) => setLinea(e.target.value)}>
+            <label htmlFor="lineaProd">Línea de producción:</label>
+            <select id="lineaProd" value={linea} onChange={(e) => setLinea(e.target.value)}>
               <option value="Línea 1">Línea 1</option>
               <option value="Línea 2">Línea 2</option>
               <option value="Línea 3">Línea 3</option>
@@ -77,18 +78,18 @@ const Supervisor = () => {
             {cargando ? 'Buscando...' : 'Buscar lote'}
           </button>
         </form>
-      </div>
+      </section>
 
       {resultado && (
-        <div className={styles.cardResultado}>
+        <section className={styles.cardResultado}>
           <h3>Resultado del lote</h3>
           <p><strong>Código:</strong> {resultado.codigo}</p>
           <p><strong>Línea:</strong> {resultado.linea || linea}</p>
           <p><strong>Estado de calidad:</strong> {resultado.estado}</p>
           <p><strong>Resultado:</strong> {resultado.resultado}</p>
-        </div>
+        </section>
       )}
-    </div>
+    </main>
   );
 };
 

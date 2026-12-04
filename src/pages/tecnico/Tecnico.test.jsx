@@ -1,18 +1,30 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Tecnico from './Tecnico';
+import * as inspeccionesService from '../../services/inspeccionesService';
+
+vi.mock('../../services/inspeccionesService');
 
 describe('Componente Tecnico', () => {
-  it('Carga dinámicamente los parámetros al seleccionar un producto', () => {
+  beforeEach(() => {
+    inspeccionesService.obtenerProductos.mockResolvedValue([
+      {
+        codigo: 'PR001',
+        nombre: 'Tela Algodón',
+        parametros: [
+          { id: 'gramaje', nombre: 'Gramaje', min: 150, max: 180, unidad: 'g/m²' },
+          { id: 'rasgado', nombre: 'Resistencia al Rasgado', min: 20, max: 35, unidad: 'N' },
+        ],
+      },
+    ]);
+  });
+
+  it('Carga dinámicamente los parámetros al seleccionar un producto', async () => {
     render(<Tecnico />);
 
-    // Usamos la cadena exacta 'Producto:' para que no coincida con 'Estado del producto:'
-    const selectProducto = screen.getByLabelText('Producto:');
-
-    // Seleccionar el producto PR001
+    const selectProducto = await screen.findByLabelText('Producto:');
     fireEvent.change(selectProducto, { target: { value: 'PR001' } });
 
-    // Verificar que los campos específicos de PR001 aparecen
     expect(screen.getByText(/Gramaje/i)).toBeInTheDocument();
     expect(screen.getByText(/Resistencia al Rasgado/i)).toBeInTheDocument();
   });

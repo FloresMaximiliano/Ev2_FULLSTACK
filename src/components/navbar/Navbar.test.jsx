@@ -1,20 +1,26 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { AuthProvider } from '../../context/AuthContext';
 import Navbar from './Navbar';
 
 describe('Componente Navbar', () => {
-  it('Renders el nombre de la empresa y los 4 enlaces de navegación', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('Renderiza el nombre de la empresa y los enlaces públicos sin sesión', () => {
     render(
-      <MemoryRouter>
-        <Navbar />
-      </MemoryRouter>
+      <AuthProvider>
+        <MemoryRouter>
+          <Navbar />
+        </MemoryRouter>
+      </AuthProvider>
     );
 
-    expect(screen.getByText('TextilChile')).toBeInTheDocument();
+    expect(screen.getByText(/TextilChile/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Inicio/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Técnico/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Supervisor/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Ayuda/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Login/i })).toBeInTheDocument();
   });
 });
